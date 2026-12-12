@@ -7,12 +7,14 @@ import ChatInput from './ChatInput';
 export default function ChatbotWindow({
   isOpen,
   isMinimized,
+  aiStatus = 'checking',
   messages,
   isTyping,
   onMinimize,
   onClose,
   onClearChat,
   onSendMessage,
+  onRetryMessage,
   onNavigate
 }) {
   if (!isOpen) return null;
@@ -29,6 +31,7 @@ export default function ChatbotWindow({
     >
       <ChatHeader
         isMinimized={isMinimized}
+        aiStatus={aiStatus}
         onMinimize={onMinimize}
         onClose={onClose}
         onClearChat={onClearChat}
@@ -40,6 +43,7 @@ export default function ChatbotWindow({
             messages={messages}
             isTyping={isTyping}
             onNavigate={onNavigate}
+            onRetryMessage={onRetryMessage}
           />
 
           <QuickReplies

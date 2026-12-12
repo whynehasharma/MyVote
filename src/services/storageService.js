@@ -219,6 +219,12 @@ export const storageService = {
     this.setItem(key, true);
   },
 
+  getVotedElectionIds(userId) {
+    if (!userId) return [];
+    const elections = this.getElections();
+    return elections.filter((el) => this.hasVoted(el.id, userId)).map((el) => el.id);
+  },
+
   // Theme
   getTheme() {
     try {

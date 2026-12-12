@@ -4,6 +4,7 @@ import { auditService } from '../services/auditService';
 import { electionService } from '../services/electionService';
 import { votingService } from '../services/votingService';
 import { authService } from '../services/authService';
+import { apiClient } from '../services/apiClient';
 import { exportDataToCSV, parseImportCSV } from '../utils/csvUtils';
 import { uid } from '../utils/helpers';
 import { validateUserData } from '../utils/validation';
@@ -50,6 +51,22 @@ export function AppProvider({ children }) {
     setAuditLogs(storageService.getAuditLogs());
   }, []);
 
+  // Non-blocking sanitized sync with Python AI backend when admin mutates state
+  const syncBackendAdminState = useCallback((actorUser = null) => {
+    const actor = actorUser || storageService.getCurrentUser();
+    if (!actor?.id || actor.role !== 'admin' || !apiClient.getToken(actor.id)) {
+      return;
+    }
+    apiClient
+      .syncAdminState(actor.id, {
+        elections: storageService.getElections(),
+        users: storageService.getUsers(),
+        auditLogs: storageService.getAuditLogs(),
+        votedElectionIds: storageService.getVotedElectionIds(actor.id)
+      })
+      .catch(() => {});
+  }, []);
+
   // Timer loop for auto-closing expired elections
   useEffect(() => {
     const timer = setInterval(() => {
@@ -59,12 +76,15 @@ export function AppProvider({ children }) {
           const fresh = updated.find((u) => u.id === el.id);
           return fresh && fresh.active !== el.active;
         });
+        if (hasChange) {
+          syncBackendAdminState();
+        }
         return hasChange ? [...updated] : prev;
       });
     }, 1000);
 
     return () => clearInterval(timer);
-  }, []);
+  }, [syncBackendAdminState]);
 
   // 5-second live refresh interval for voting synchronization
   useEffect(() => {
@@ -103,6 +123,7 @@ export function AppProvider({ children }) {
 
     auditService.log('create_user', { email: newUser.email, role: newUser.role }, actorUser);
     setAuditLogs(storageService.getAuditLogs());
+    syncBackendAdminState(actorUser);
     showToast(`User ${newUser.name} created successfully!`, 'success');
     return newUser;
   };
@@ -137,6 +158,7 @@ export function AppProvider({ children }) {
 
     auditService.log('edit_user', { id: userId, email: updatedFields.email, role: updatedFields.role }, actorUser);
     setAuditLogs(storageService.getAuditLogs());
+    syncBackendAdminState(actorUser);
     showToast('User updated successfully', 'success');
   };
 
@@ -151,6 +173,7 @@ export function AppProvider({ children }) {
       });
       setUsers(storageService.getUsers());
       setAuditLogs(storageService.getAuditLogs());
+      syncBackendAdminState(actorUser);
       showToast('User password successfully updated', 'success');
     } catch (err) {
       showToast(err.message, 'error');
@@ -168,6 +191,7 @@ export function AppProvider({ children }) {
 
     auditService.log('delete_user', { id: userId, email: target.email }, actorUser);
     setAuditLogs(storageService.getAuditLogs());
+    syncBackendAdminState(actorUser);
     showToast(`User ${target.name} deleted`, 'info');
   };
 
@@ -177,6 +201,7 @@ export function AppProvider({ children }) {
       const newElection = electionService.createElection(data, actorUser);
       setElections(storageService.getElections());
       setAuditLogs(storageService.getAuditLogs());
+      syncBackendAdminState(actorUser);
       showToast(`Election "${newElection.title}" created!`, 'success');
       return newElection;
     } catch (err) {
@@ -190,6 +215,7 @@ export function AppProvider({ children }) {
       const updated = electionService.toggleElection(electionId, actorUser);
       setElections(storageService.getElections());
       setAuditLogs(storageService.getAuditLogs());
+      syncBackendAdminState(actorUser);
       showToast(
         `Election is now ${updated.active ? 'Active' : 'Inactive'}`,
         updated.active ? 'success' : 'info'
@@ -205,6 +231,7 @@ export function AppProvider({ children }) {
     electionService.deleteElection(electionId, actorUser);
     setElections(storageService.getElections());
     setAuditLogs(storageService.getAuditLogs());
+    syncBackendAdminState(actorUser);
     showToast('Election deleted', 'info');
   };
 
@@ -213,6 +240,7 @@ export function AppProvider({ children }) {
       const candidate = electionService.addCandidate(electionId, candidateName, actorUser);
       setElections(storageService.getElections());
       setAuditLogs(storageService.getAuditLogs());
+      syncBackendAdminState(actorUser);
       showToast(`Candidate "${candidate.label}" added!`, 'success');
       return candidate;
     } catch (err) {
@@ -225,12 +253,14 @@ export function AppProvider({ children }) {
     electionService.removeCandidate(electionId, candidateId, actorUser);
     setElections(storageService.getElections());
     setAuditLogs(storageService.getAuditLogs());
+    syncBackendAdminState(actorUser);
     showToast('Candidate removed', 'info');
   };
 
   const reorderCandidate = (electionId, candidateId, direction) => {
     electionService.reorderCandidate(electionId, candidateId, direction);
     setElections(storageService.getElections());
+    syncBackendAdminState();
   };
 
   // Voting Actions
@@ -239,6 +269,17 @@ export function AppProvider({ children }) {
       const updated = votingService.castVote(electionId, candidateId, voterUser);
       setElections(storageService.getElections());
       setAuditLogs(storageService.getAuditLogs());
+
+      if (voterUser?.id && apiClient.getToken(voterUser.id)) {
+        apiClient
+          .syncCastVote(voterUser.id, {
+            electionId,
+            candidateId,
+            votedElectionIds: storageService.getVotedElectionIds(voterUser.id)
+          })
+          .catch(() => {});
+      }
+
       showToast('Your vote has been securely recorded!', 'success');
       return updated;
     } catch (err) {
@@ -272,6 +313,7 @@ export function AppProvider({ children }) {
         storageService.saveAuditLogs(parsed.auditLogs);
         setAuditLogs(parsed.auditLogs);
       }
+      syncBackendAdminState();
       showToast('Data imported and restored successfully!', 'success');
     } catch (err) {
       showToast(err.message, 'error');
@@ -280,6 +322,10 @@ export function AppProvider({ children }) {
   };
 
   const clearAllData = () => {
+    const actor = storageService.getCurrentUser();
+    if (actor?.id && actor.role === 'admin' && apiClient.getToken(actor.id)) {
+      apiClient.resetBackendState(actor.id).catch(() => {});
+    }
     storageService.clearAllData();
     refreshData();
     showToast('All data has been reset to defaults', 'info');

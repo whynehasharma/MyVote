@@ -31,12 +31,12 @@ export default function ChatInput({ onSendMessage, disabled }) {
         ref={inputRef}
         type="text"
         className="votebot-input"
-        placeholder={disabled ? 'VoteBot is replying...' : 'Ask VoteBot a question...'}
+        placeholder={disabled ? 'VoteBot is analyzing...' : 'Ask VoteBot anything about MyVote...'}
         value={text}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={handleKeyDown}
         disabled={disabled}
-        maxLength={300}
+        maxLength={1000}
       />
       <button
         type="submit"

@@ -12,10 +12,12 @@ export default function Chatbot() {
     isMinimized,
     isTyping,
     hasUnread,
+    aiStatus,
     messages,
     toggleOpen,
     toggleMinimize,
     sendMessage,
+    retryMessage,
     clearChat
   } = useChatbot();
 
@@ -40,12 +42,14 @@ export default function Chatbot() {
       <ChatbotWindow
         isOpen={isOpen}
         isMinimized={isMinimized}
+        aiStatus={aiStatus}
         messages={messages}
         isTyping={isTyping}
         onMinimize={toggleMinimize}
         onClose={toggleOpen}
         onClearChat={clearChat}
         onSendMessage={sendMessage}
+        onRetryMessage={retryMessage}
         onNavigate={handleNavigate}
       />
     </>

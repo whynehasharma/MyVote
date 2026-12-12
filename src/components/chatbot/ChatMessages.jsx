@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import ChatMessage from './ChatMessage';
 import TypingIndicator from './TypingIndicator';
 
-export default function ChatMessages({ messages, isTyping, onNavigate }) {
+export default function ChatMessages({ messages, isTyping, onNavigate, onRetryMessage }) {
   const bottomRef = useRef(null);
 
   useEffect(() => {
@@ -12,7 +12,12 @@ export default function ChatMessages({ messages, isTyping, onNavigate }) {
   return (
     <div className="votebot-messages">
       {messages.map((msg) => (
-        <ChatMessage key={msg.id} message={msg} onNavigate={onNavigate} />
+        <ChatMessage
+          key={msg.id}
+          message={msg}
+          onNavigate={onNavigate}
+          onRetryMessage={onRetryMessage}
+        />
       ))}
 
       {isTyping && <TypingIndicator />}

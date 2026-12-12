@@ -1,8 +1,30 @@
 import { storageService } from './storageService';
 import { auditService } from './auditService';
+import { apiClient } from './apiClient';
 import { uid } from '../utils/helpers';
 import { validateUserData, validatePassword, isValidEmail, isEmailTaken } from '../utils/validation';
 import { hashPassword, verifyPassword } from '../utils/crypto';
+
+async function syncBackendStateAfterAuth(sessionUser) {
+  if (!sessionUser?.id || !apiClient.getToken(sessionUser.id)) return;
+  try {
+    if (sessionUser.role === 'admin') {
+      await apiClient.syncAdminState(sessionUser.id, {
+        elections: storageService.getElections(),
+        users: storageService.getUsers(),
+        auditLogs: storageService.getAuditLogs(),
+        votedElectionIds: storageService.getVotedElectionIds(sessionUser.id)
+      });
+    } else {
+      await apiClient.syncVoterVotes(
+        sessionUser.id,
+        storageService.getVotedElectionIds(sessionUser.id)
+      );
+    }
+  } catch {
+    // Non-blocking: VoteBot will report unavailability clearly if backend is offline
+  }
+}
 
 export const authService = {
   getCurrentUser() {
@@ -54,6 +76,17 @@ export const authService = {
 
     storageService.setCurrentUser(sessionUser);
     auditService.log('login', { email: sessionUser.email }, sessionUser);
+
+    try {
+      const authData = await apiClient.loginSession(email, password);
+      if (authData?.access_token) {
+        apiClient.setToken(sessionUser.id, authData.access_token);
+        await syncBackendStateAfterAuth(sessionUser);
+      }
+    } catch {
+      // Preserve offline/localStorage authentication even when AI service is down
+    }
+
     return sessionUser;
   },
 
@@ -92,6 +125,23 @@ export const authService = {
 
     storageService.setCurrentUser(sessionUser);
     auditService.log('signup', { email: newUser.email, role: newUser.role }, sessionUser);
+
+    try {
+      const authData = await apiClient.signupSession({
+        id: newUser.id,
+        name: newUser.name,
+        email: newUser.email,
+        password,
+        role: newUser.role
+      });
+      if (authData?.access_token) {
+        apiClient.setToken(sessionUser.id, authData.access_token);
+        await syncBackendStateAfterAuth(sessionUser);
+      }
+    } catch {
+      // Preserve local registration if AI backend is offline
+    }
+
     return sessionUser;
   },
 
@@ -131,6 +181,17 @@ export const authService = {
 
     storageService.setCurrentUser(sessionUser);
     auditService.log('create_account', { role: sessionUser.role, email: sessionUser.email }, sessionUser);
+
+    try {
+      const authData = await apiClient.loginSession(email, rawPassword);
+      if (authData?.access_token) {
+        apiClient.setToken(sessionUser.id, authData.access_token);
+        await syncBackendStateAfterAuth(sessionUser);
+      }
+    } catch {
+      // Preserve local demo login even when AI backend is offline
+    }
+
     return sessionUser;
   },
 
@@ -172,6 +233,16 @@ export const authService = {
       activeUser
     );
 
+    if (activeUser?.id && apiClient.getToken(activeUser.id)) {
+      apiClient
+        .syncChangePassword(activeUser.id, {
+          currentPassword,
+          newPassword,
+          targetUserId: userId
+        })
+        .catch(() => {});
+    }
+
     return true;
   },
 
@@ -208,6 +279,13 @@ export const authService = {
 
     const activeUser = actorUser || current;
     auditService.log('update_profile', { userId, name, email }, activeUser);
+
+    if (activeUser?.id && apiClient.getToken(activeUser.id)) {
+      apiClient
+        .syncProfile(activeUser.id, { name: name.trim(), email: email.trim() })
+        .catch(() => {});
+    }
+
     return updatedSession;
   },
 
@@ -215,6 +293,7 @@ export const authService = {
     const currentUser = storageService.getCurrentUser();
     if (currentUser) {
       auditService.log('logout', { email: currentUser.email }, currentUser);
+      apiClient.logoutSession(currentUser.id).catch(() => {});
     }
     storageService.setCurrentUser(null);
   }

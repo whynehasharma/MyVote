@@ -20,3 +20,12 @@ Thumbs.db
 # Editor files
 .vscode/
 .idea/
+
+# Python AI Service
+ai_service/.venv/
+ai_service/**/__pycache__/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+ai_service/.session_secret
+ai_service/.env
