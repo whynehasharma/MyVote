@@ -1,155 +1,293 @@
 # MyVote – Modern Online Voting System with Agentic AI VoteBot
 
-A modern Online Voting System built with **React 18 + Vite**, **React Router v6**, **Web Crypto API (PBKDF2-SHA256)**, and an upgraded **Agentic AI VoteBot** powered by **Python FastAPI**, **LangChain**, **LangGraph**, **OpenAI API**, and role-aware **RAG**.
+A modern full-stack Online Voting System built with **React 18, Vite, FastAPI, and SQLite**, featuring secure voter authentication, election management, results analytics, and an Agentic AI-powered voting assistant.
+
+VoteBot integrates **Google Gemini API, LangChain, LangGraph, and Retrieval-Augmented Generation (RAG)** to provide role-aware election assistance through intelligent tool calling and controlled access to voting information.
 
 ---
 
 ## 🤖 VoteBot – Agentic AI Voting Assistant
 
-**VoteBot** combines a stateful **LangGraph** workflow, read-only **LangChain** tools, and verified **RAG** documentation while preserving MyVote's existing `localStorage` voting engine and Role-Based Access Control (RBAC):
+VoteBot combines a stateful **LangGraph workflow**, read-only **LangChain tools**, and role-aware RAG to provide reliable election assistance while respecting MyVote's Role-Based Access Control (RBAC).
 
-* **LangGraph Stateful Workflow (`ai_service/app/agent/graph.py`)**:
-  1. `guard_and_intent`: Classifies intent and enforces pre-LLM policy guards (blocking unauthorized vote casting/modification/deletion commands and voter-to-admin data requests).
-  2. `agent_reasoner`: Invokes `ChatOpenAI` bound strictly to tools allowed for the server-verified user role (`voter` vs `admin`), preserving multi-turn thread history via `MemorySaver`.
-  3. `secure_tools`: Re-validates RBAC per tool invocation, injects server-verified `user_id` and `user_role` via `RunnableConfig` (never trusted from client payloads or LLM arguments), executes read-only tools, and emits tool-execution badges.
-  4. `response_finalizer`: Attaches role-allowlisted navigation cards and contextual follow-up suggestions.
-* **Read-Only LangChain Tools (`ai_service/app/tools/voting_tools.py`)**:
-  * `get_election_details`: Active/closed elections, closing deadlines, live countdowns, candidate counts, and candidate lists.
-  * `get_candidate_information`: Factual candidate details and neutral, unbiased candidate comparisons using stored fields only.
-  * `get_election_results`: Live/final vote tallies, share percentages, total ballots cast, and leader/tie status.
-  * `get_voting_status`: Authenticated user's per-election eligibility, ballot completion status, and disabled-button reasons.
-  * `get_voter_information`: Authenticated user's own non-sensitive profile summary and pending open elections.
-  * `get_election_statistics` (**Admin-only**): Aggregated election counts, ballot totals, registered user role counts, and audit event summaries.
-  * `retrieve_voting_documentation` (**Role-aware RAG**): Retrieves verified MyVote voting rules, one-vote guarantees, security notices, and role-scoped guides (`InMemoryVectorStore` + `OpenAIEmbeddings` with lexical fallback).
-* **Security & Integrity**:
-  * Backend validates HMAC-SHA256 Bearer session tokens and verifies passwords via PBKDF2-SHA256 matching `src/utils/crypto.js`.
-  * Passwords, password hashes, session tokens, OpenAI API keys, and private voter identities are never sent to the LLM or frontend bundle.
-  * Sliding-window rate limiting (`429 Too Many Requests`) and Pydantic input validation protect all endpoints.
-  * VoteBot UI displays live AI status, loading feedback, tool-execution pills, clear error alerts with Retry, and persistent per-user chat history (`ov:chat_history:<userId>`).
+### 1. LangGraph Stateful Workflow
+
+Implemented in `ai_service/app/agent/graph.py`.
+
+The agent follows a structured workflow:
+
+1. **Guard and Intent:** Identifies user intent and applies policy checks before processing requests, blocking unauthorized voting operations and voter access to administrative information.
+2. **Agent Reasoner:** Uses `ChatGoogleGenerativeAI` with the Google Gemini API to understand queries and select appropriate tools based on the authenticated user's role.
+3. **Secure Tools:** Revalidates permissions before tool execution and injects server-verified user identity and role information.
+4. **Response Finalizer:** Generates responses with relevant navigation options and contextual follow-up suggestions.
+
+The workflow uses LangGraph state management and `MemorySaver` to maintain conversational context.
+
+### 2. LangChain Tools
+
+Implemented in `ai_service/app/tools/voting_tools.py`.
+
+VoteBot uses read-only tools to retrieve information from the voting system:
+
+- **get_election_details:** Retrieves election details, deadlines, candidate counts, and election status.
+- **get_candidate_information:** Provides factual candidate information and neutral comparisons.
+- **get_election_results:** Retrieves live or final vote counts, percentages, and election standings.
+- **get_voting_status:** Checks the authenticated user's voting eligibility and ballot completion status.
+- **get_voter_information:** Retrieves the authenticated user's permitted profile information and pending elections.
+- **get_election_statistics (Admin-only):** Provides aggregated election statistics and audit information.
+- **retrieve_voting_documentation:** Uses role-aware RAG to retrieve verified voting rules, security notices, and procedural documentation.
+
+### 3. Retrieval-Augmented Generation (RAG)
+
+VoteBot uses RAG to retrieve relevant information from verified MyVote documentation before generating responses.
+
+- Google Gemini embeddings for document representation.
+- In-memory vector storage using `InMemoryVectorStore`.
+- Lexical retrieval fallback.
+- Role-filtered documentation retrieval.
+- Grounded responses based on available voting documentation.
+
+### 4. Security and Access Control
+
+- Role-Based Access Control (RBAC) for voter and administrator permissions.
+- Server-side verification of HMAC-SHA256 Bearer session tokens.
+- PBKDF2-SHA256 password verification compatible with the frontend authentication implementation.
+- Server-verified user identity and role injection into tool execution.
+- Read-only AI tools to prevent VoteBot from directly modifying voting records.
+- Input validation using Pydantic.
+- Sliding-window API rate limiting.
+- Sensitive credentials and authentication data are excluded from LLM prompts.
+
+### 5. VoteBot User Interface
+
+- AI availability and connection status.
+- Loading indicators and tool-execution badges.
+- Error alerts with retry functionality.
+- Persistent per-user chat history.
+- Role-aware navigation and follow-up suggestions.
 
 ---
 
 ## 🛠️ Technology Stack
 
-| Layer | Technology |
+| Layer | Technologies |
 |---|---|
-| **Frontend** | React 18, Vite 6, React Router DOM v6, Lucide React, HTML5 Canvas 2D |
-| **Frontend Persistence & Auth** | Browser `localStorage` + Web Crypto API (`PBKDF2-SHA256`, 100k iterations) |
-| **AI Backend** | Python 3.12, FastAPI, Uvicorn, Pydantic v2 |
-| **Agentic AI** | LangChain, LangGraph (`StateGraph` + `MemorySaver`), `langchain-openai`, RAG (`InMemoryVectorStore`) |
+| Frontend | React 18, Vite 6, React Router DOM v6, Lucide React |
+| Frontend Authentication | Web Crypto API, PBKDF2-SHA256 |
+| Frontend Persistence | Browser localStorage |
+| Backend | Python 3.12, FastAPI, Uvicorn, Pydantic v2 |
+| Generative AI | Google Gemini API |
+| Agentic AI | LangChain, LangGraph, StateGraph, MemorySaver |
+| RAG | Google Gemini Embeddings, InMemoryVectorStore, Lexical Retrieval |
+| Database | SQLite |
+| Security | HMAC-SHA256, PBKDF2-SHA256, RBAC |
+| Testing | Pytest, Node.js Test Runner |
 
 ---
 
 ## 📁 Project Architecture
 
-```
+```text
 OnlineVotingSystem/
+│
 ├── index.html
 ├── package.json
-├── vite.config.js                   # Includes /api proxy -> http://127.0.0.1:8000
+├── vite.config.js
 ├── README.md
+│
 ├── tests/
-│   └── frontend-regression.test.mjs # Frontend service & VoteBot bridge tests
-├── ai_service/                      # Python FastAPI + LangChain + LangGraph backend
-│   ├── .env.example                 # Environment variable template
-│   ├── pytest.ini
+│   └── frontend-regression.test.mjs
+│
+├── ai_service/
+│   ├── .env.example
 │   ├── requirements.txt
+│   ├── pytest.ini
+│   │
 │   ├── app/
-│   │   ├── main.py                  # FastAPI REST endpoints & CORS/rate limiting
-│   │   ├── config.py                # Env-driven Pydantic settings
-│   │   ├── models/schemas.py        # Request/response validation models
+│   │   ├── main.py
+│   │   ├── config.py
+│   │   ├── models/
+│   │   │   └── schemas.py
 │   │   ├── security/
-│   │   │   ├── auth.py              # PBKDF2-SHA256, HMAC Bearer tokens, RBAC guards
-│   │   │   └── rate_limit.py        # Sliding-window rate limiter
+│   │   │   ├── auth.py
+│   │   │   └── rate_limit.py
 │   │   ├── services/
-│   │   │   └── state_store.py       # Thread-safe in-memory state mirror & queries
+│   │   │   └── state_store.py
 │   │   ├── rag/
-│   │   │   ├── knowledge_docs.py    # Verified MyVote rules & procedural docs
-│   │   │   └── retriever.py         # Role-filtered OpenAI vector + lexical RAG
+│   │   │   ├── knowledge_docs.py
+│   │   │   └── retriever.py
 │   │   ├── tools/
-│   │   │   └── voting_tools.py      # 6 read-only schema tools + RAG tool
+│   │   │   └── voting_tools.py
 │   │   └── agent/
-│   │       ├── state.py             # LangGraph AgentState TypedDict
-│   │       ├── prompts.py           # Role-specific grounding & safety prompts
-│   │       └── graph.py             # LangGraph StateGraph workflow & MemorySaver
+│   │       ├── state.py
+│   │       ├── prompts.py
+│   │       └── graph.py
+│   │
 │   └── tests/
-│       ├── test_api_security.py     # Auth, PBKDF2, RBAC, sync & rate limit tests
-│       └── test_agent_scenarios.py  # All 9 required agentic & security scenarios
+│       ├── test_api_security.py
+│       └── test_agent_scenarios.py
+│
 └── src/
     ├── services/
-    │   ├── apiClient.js             # REST client & sessionStorage Bearer manager
-    │   ├── authService.js           # Local PBKDF2 auth + backend session sync
-    │   ├── storageService.js        # LocalStorage wrapper + voted IDs helper
+    │   ├── apiClient.js
+    │   ├── authService.js
+    │   ├── storageService.js
     │   └── chatbot/
-    │       ├── chatbotService.js    # Calls /api/chat + enforces route allowlist
-    │       └── ...                  # Chat history & navigation services
-    ├── context/AppContext.jsx       # Global state + sanitized backend state sync
-    ├── hooks/useChatbot.js          # Async AI chat, retry, health & session state
-    └── components/chatbot/          # VoteBot UI with status, tools & error states
+    ├── context/
+    │   └── AppContext.jsx
+    ├── hooks/
+    │   └── useChatbot.js
+    └── components/
+        └── chatbot/
 ```
 
 ---
 
-## ⚙️ Environment Variables (`ai_service/.env`)
+## ⚙️ Environment Configuration
 
-Copy `ai_service/.env.example` to `ai_service/.env` and configure your OpenAI API key:
+Create `ai_service/.env` using the provided `.env.example` file.
+
+Configure your Google Gemini API credentials and application settings:
 
 ```env
-OPENAI_API_KEY=sk-...
-OPENAI_MODEL=gpt-4o-mini
-OPENAI_EMBEDDING_MODEL=text-embedding-3-small
-OPENAI_BASE_URL=
+GEMINI_API_KEY=your_gemini_api_key
+GEMINI_MODEL=gemini-3.5-flash-lite
+GEMINI_EMBEDDING_MODEL=gemini-embedding-001
+
 LLM_TEMPERATURE=0.2
 LLM_TIMEOUT_SECONDS=30
 LLM_MAX_TOKENS=700
-AI_SESSION_SECRET=
+
+AI_SESSION_SECRET=your_session_secret
 SESSION_TTL_MINUTES=480
+
 RATE_LIMIT_REQUESTS=30
 RATE_LIMIT_WINDOW_SECONDS=60
+
 AI_SERVICE_HOST=127.0.0.1
 AI_SERVICE_PORT=8000
-CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
+
+CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
 ```
 
-> **Note:** Never place `OPENAI_API_KEY` inside frontend files or `VITE_*` variables. It is read exclusively by the Python backend.
+**Important:** Use the exact variable names and values from your current `ai_service/.env.example`. Never commit `.env` files or expose API keys in frontend code.
 
 ---
 
-## ⚡ Installation & Execution
+## ⚡ Installation and Execution
 
-### 1. Frontend Setup
+### Prerequisites
+
+- Node.js and npm
+- Python 3.12
+- Google Gemini API key
+
+### 1. Clone the Repository
+
+```bash
+git clone https://github.com/whynehasharma/MyVote.git
+cd MyVote
+```
+
+### 2. Set Up the Frontend
+
 ```bash
 npm install
 npm run dev
 ```
-The frontend launches at `http://localhost:3000` and proxies `/api/*` requests to `http://127.0.0.1:8000`.
 
-### 2. Python AI Service Setup
+The frontend launches at:
+
+```text
+http://localhost:5173
+```
+
+### 3. Set Up the Python AI Backend
+
+Open a separate terminal:
+
 ```bash
 cd ai_service
 python -m venv .venv
-# Windows PowerShell:
-.\.venv\Scripts\Activate.ps1
-# macOS/Linux:
-# source .venv/bin/activate
-pip install -r requirements.txt
-copy .env.example .env   # Then add your OPENAI_API_KEY
-uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-### 3. Running Tests & Production Build
+Activate the virtual environment on Windows PowerShell:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+
+Install dependencies:
+
 ```bash
-# Python backend & LangGraph agent tests
+pip install -r requirements.txt
+```
+
+Configure the environment:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Add your Gemini API key and other required configuration to `.env`.
+
+Start the backend:
+
+```bash
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+```
+
+Backend API:
+
+```text
+http://127.0.0.1:8000
+```
+
+API documentation:
+
+```text
+http://127.0.0.1:8000/docs
+```
+
+---
+
+## 🧪 Testing
+
+### Backend Tests
+
+From the project root:
+
+```powershell
 .\ai_service\.venv\Scripts\python.exe -m pytest -c ai_service\pytest.ini -v
+```
 
-# Frontend service & VoteBot bridge regression tests
+### Frontend Regression Tests
+
+```bash
 node --test tests/frontend-regression.test.mjs
+```
 
-# Frontend production build
+### Production Build
+
+```bash
 npm run build
 ```
 
 ---
 
 ## 🔒 Academic Demonstration Disclaimer
-MyVote preserves client-side `localStorage` persistence with Web Crypto PBKDF2-SHA256 hashing alongside the Python FastAPI AI service for academic demonstration and prototyping. It is not intended for legally binding government elections.
+
+MyVote is an academic demonstration and prototype of an online voting platform with an integrated Agentic AI assistant.
+
+The frontend voting engine uses browser-based localStorage persistence, while the Python FastAPI service supports VoteBot functionality and related data retrieval.
+
+It is not intended for legally binding government elections or production-grade electoral deployment.
+
+---
+
+## 👩‍💻 Author
+
+**Neha Sharma**
+
+- GitHub: https://github.com/whynehasharma
+- LinkedIn: https://linkedin.com/in/neha-sharma-8b398b2a2/
